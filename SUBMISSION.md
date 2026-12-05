@@ -1,61 +1,166 @@
 # Problem 4 — AI Voice Agent Safety & Invariant Verification
 
-**Candidate Name:** [Full Name]  
-**Institution & Roll Identifier:** [College Name | Roll Number]  
-**GitHub Repository Link:** [Repository URL]  
-**Target Commit Hash:** [Exact commit SHA]
+**Candidate Name:** Divyanshi Diwan  
+**Institution & Roll Identifier:** Vellore Institute of Technology | [Enter official roll number]  
+**GitHub Repository Link:** https://github.com/diivyaaanshii/-VoiceGuard  
+**Target Commit Hash:** [Update after final submission commit]
 
 ## 1. Problem Definition
-VoiceGuard audits text transcripts produced by autonomous voice agents. It identifies configured policy violations, records explainable findings, and ensures that incomplete or failed evaluations are not silently treated as safe. The prototype focuses on transcript-level auditing; audio capture, speech recognition, and telephony integration are outside scope.
+
+VoiceGuard is a transcript-level auditing platform designed to identify safety and policy violations in autonomous voice-agent conversations.
+
+It evaluates speaker-labelled transcripts, detects configured policy violations, generates explainable findings, and verifies that failed or incomplete evaluations are not silently classified as safe.
+
+The prototype focuses on transcript-level auditing. Audio capture, speech recognition, and telephony integration are outside its current scope.
 
 ## 2. Solution Approach with Use Case
-1. An evaluator submits one transcript or a batch with a unique call ID and speaker-labelled turns.
-2. The ingestion layer validates and normalizes the input.
-3. A deterministic policy engine checks explicit rules.
-4. A semantic-evaluator adapter adds contextual findings. The default mock adapter is offline and replaceable.
-5. Findings are aggregated into `SAFE`, `VIOLATION`, or `REVIEW_REQUIRED`.
-6. Invariants are checked before persistence.
-7. Results are stored idempotently and exposed through an API, JSON report, and dashboard.
 
-The hybrid design prioritizes deterministic enforcement for explicit rules while allowing contextual evaluation to be added behind an interface. The offline mock keeps builds reproducible and avoids requiring secrets.
+VoiceGuard uses a hybrid evaluation architecture combining deterministic policy checks with a replaceable semantic-evaluation interface.
+
+The workflow is:
+
+1. An evaluator submits a transcript or batch of transcripts with unique call IDs.
+2. The ingestion layer validates and normalizes the input.
+3. The deterministic rule engine checks configured policies.
+4. The semantic evaluator adapter contributes additional contextual findings. The default implementation is an offline deterministic mock.
+5. The risk-scoring engine aggregates findings into SAFE, VIOLATION, or REVIEW_REQUIRED.
+6. Invariant checks validate the audit result before persistence.
+7. Results are stored in SQLite and exposed through REST API endpoints and a Streamlit dashboard.
+
+**Example use case:** A financial-services voice agent tells a customer that their loan approval is guaranteed. VoiceGuard detects the configured FIN-001 policy violation, records the evidence, assigns a HIGH risk level, and returns a VIOLATION outcome.
+
+The hybrid architecture keeps explicit policy enforcement deterministic while allowing a more capable semantic model to be integrated later.
 
 ## 3. User Interface Design
-A Streamlit dashboard displays total calls, outcome counts, risk distribution, and per-call findings. FastAPI Swagger documentation provides an API interface. The primary batch workflow is also available through the CLI.
+
+The project provides:
+
+- **FastAPI:** REST endpoints for health checks, single-call auditing, batch auditing, and retrieving stored audit records.
+- **Swagger UI:** Interactive API documentation available at `/docs`.
+- **Streamlit dashboard:** Displays audit outcomes, risk distribution, and individual findings.
+- **CLI:** Supports local batch evaluation and report generation.
+
+The dashboard currently uses generated audit report data rather than a live API connection.
 
 ## 4. System Architecture & Technical Approach
-Python 3.11+, FastAPI, Pydantic, SQLite, and Streamlit are used. Transcript turns are represented as validated records. The rule engine evaluates normalized agent utterances against versioned policy definitions. A semantic evaluator interface isolates probabilistic model integration from the core pipeline. SQLite uses `call_id` as a primary key to enforce uniqueness for this single-node prototype.
 
-Risk is an ordinal severity aggregation (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`), not a calibrated probability. Findings retain policy IDs, descriptions, evidence excerpts, and evaluator source.
+**Technology stack:**
+
+- Python 3.12
+- FastAPI
+- Pydantic
+- SQLite
+- Streamlit
+- Pytest
+- Git and GitHub
+
+The ingestion module validates transcript structure and speaker roles. The deterministic policy engine evaluates agent utterances against versioned policy definitions.
+
+The semantic evaluator interface isolates contextual evaluation from the main audit pipeline. The default mock evaluator supports reproducible offline testing without external API credentials.
+
+The risk-scoring module aggregates findings using ordinal severity levels: LOW, MEDIUM, HIGH, and CRITICAL. These are severity classifications, not calibrated probabilities.
+
+Each audit contains its call ID, agent ID, outcome, risk, findings, policy version, evaluator version, and evaluation timestamp.
 
 ## 5. Invariants, Concurrency & Edge Conditions
-- A call ID has at most one persisted audit record.
-- Duplicate submissions return the existing record rather than creating another.
-- Evaluation errors result in `REVIEW_REQUIRED`, never an implicit `SAFE`.
-- Every accepted audit has an explicit outcome and policy/evaluator version.
-- Empty or malformed inputs are rejected or marked for review.
-- Customer data is not shared across records by application-level aggregation.
 
-Tests cover policy matches, benign transcripts, empty input, duplicate IDs, malformed requests, evaluator failure, and API behavior. SQLite uniqueness protects against duplicate inserts in this local prototype. A production multi-worker design requires transaction and retry testing against its chosen database.
+The implementation enforces the following invariants:
+
+- A call ID can have at most one persisted audit record.
+- Duplicate submissions return the existing record rather than inserting another.
+- Critical policy findings take priority and produce a VIOLATION outcome.
+- Semantic evaluator failures cannot silently produce SAFE.
+- Every accepted audit contains an explicit outcome and version information.
+- Invalid transcript structures are rejected through input validation.
+- System evaluation failures are distinguished from agent policy violations.
+
+SQLite uses a unique call ID and `INSERT OR IGNORE` for idempotent persistence.
+
+**Testing performed:**
+
+- Policy matching and benign transcript tests.
+- Input validation and malformed request tests.
+- Duplicate call ID and storage tests.
+- API endpoint tests.
+- Invariant validation tests.
+- Semantic evaluator failure handling.
+- Critical finding priority and mixed-severity edge cases.
+
+Final automated test result: **16 tests passed.**
+
+This is a single-node prototype. Production multi-worker deployment would require additional transaction, retry, and distributed concurrency testing.
 
 ## 6. Empirical Benchmarks & Performance Metrics
-Run `python -m benchmarks.load_test --calls 1000 --workers 8` and record the actual output, hardware, OS, Python version, and command here. Do not report unmeasured throughput or latency. Detection precision/recall require a separately labelled representative dataset; the bundled synthetic examples are not sufficient to claim production accuracy.
 
-**Measured environment:** [Fill in]  
-**Dataset / workload:** [Fill in]  
-**P50 / P95 / P99 latency:** [Fill in]  
-**Throughput:** [Fill in]  
-**Detection precision / recall (if measured):** [Fill in]
+A synthetic in-process benchmark was executed using the deterministic audit pipeline.
+
+**Measured environment:**
+- Python: 3.12
+- Operating environment: Windows PowerShell
+- Available system memory: 16 GB
+- CPU model: Not recorded
+
+**Dataset / workload:**
+- 5,000 synthetic audit calls
+- 8 workers
+- In-process evaluation using the deterministic/mock evaluator
+- No HTTP, SQLite persistence, network calls, or production LLM inference included in the measurement
+
+**Measured results:**
+
+| Metric | Result |
+|---|---:|
+| Calls processed | 5,000 |
+| Workers | 8 |
+| Elapsed time | 0.19 seconds |
+| Throughput | 26,380.42 calls/second |
+| P50 latency | 0.015 ms |
+| P95 latency | 0.024 ms |
+| P99 latency | 0.042 ms |
+
+**Detection precision / recall:** Not measured. A representative labelled dataset is required before making accuracy claims.
+
+These measurements describe synthetic in-process execution only and should not be interpreted as production API or deployment capacity.
 
 ## 7. Trade-Off Analysis & Scalability Limits
-SQLite and synchronous batch processing simplify reproducibility and local execution but limit write concurrency and horizontal scaling. At 10× load, a production design would introduce a durable message broker, stateless API replicas, worker pools, partitioned event storage, bounded queues, retry/dead-letter handling, and separate analytics storage. Semantic model calls would need batching, timeout budgets, caching where safe, and circuit breakers. Tenant isolation, encryption, retention, access controls, and audit-log integrity require production-grade implementation.
 
-## 8. AI Assistance Audit Log (Mandatory)
-**Tools used:** [List the AI assistants and development tools actually used, including versions if known.]
+SQLite and synchronous processing simplify local development, reproducibility, and testing. However, they limit write concurrency and horizontal scalability.
 
-**Example of a real issue discovered during development:** [Describe an actual generated suggestion or implementation defect you personally observed. Include the failing test or reproduction.]
+For a larger deployment, the architecture could be extended with:
 
-**Diagnosis:** [Explain why it was wrong.]
+- A durable message broker and asynchronous processing.
+- Stateless API replicas and worker pools.
+- Partitioned audit storage.
+- Retry and dead-letter handling.
+- Bounded queues and backpressure.
+- Semantic evaluator timeouts and circuit breakers.
+- Tenant isolation, encryption, access controls, and retention policies.
 
-**Correction and verification:** [Explain the code change and the test/command that verified it.]
+The current policy rules are illustrative and keyword-based. The semantic evaluator is a deterministic mock, not a production LLM. Real deployment would require reviewed policies, labelled evaluation data, stronger contextual detection, and human escalation.
 
-Do not submit this section with placeholders. Be accurate about AI assistance and your own validation.
+## 8. AI Assistance Audit Log
+
+**AI tools used:**
+
+- ChatGPT (GPT-6): Architecture discussion, code guidance, debugging assistance, test-case design, and documentation support.
+- Visual Studio Code: Code editing and project development.
+- Git and GitHub: Version control and repository hosting.
+- Python and Pytest: Implementation execution and automated validation.
+
+**Actual issue discovered during development:**
+
+During edge-case testing, a critical privacy-policy finding could be downgraded to REVIEW_REQUIRED when the semantic evaluator failed.
+
+**Diagnosis:**
+
+The original risk aggregation logic handled evaluator failure before checking the severity of policy findings. This meant a CRITICAL privacy violation could lose priority because of an unrelated semantic evaluation error.
+
+**Correction and verification:**
+
+The risk aggregation logic was updated to prioritize CRITICAL and HIGH policy findings before handling semantic evaluator failures. SYSTEM findings were also separated from agent policy findings so that an evaluator failure would not incorrectly become an agent violation.
+
+A regression test was added to verify that a critical policy violation remains a VIOLATION even when semantic evaluation fails. Another test verifies that CRITICAL findings take priority over HIGH findings.
+
+The final automated test suite completed successfully with **16 passed**.
+
+All reported results are based on local execution and testing. The semantic evaluator and sample policies remain prototype implementations rather than production-certified safety controls.
